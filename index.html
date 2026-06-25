@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Textbook OCR - Clean PDF</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: #f0f2f5;
+            padding: 1.5rem;
+            color: #1a1a1a;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        .subtitle {
+            color: #555;
+            margin-bottom: 2rem;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+        .drop-zone {
+            border: 2px dashed #bbb;
+            border-radius: 12px;
+            padding: 3rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #fafafa;
+        }
+        .drop-zone:hover,
+        .drop-zone.dragover {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        .drop-zone input[type="file"] {
+            display: none;
+        }
+        .drop-zone .icon {
+            font-size: 3rem;
+            margin-bottom: 0.5rem;
+        }
+        .drop-zone p {
+            color: #555;
+        }
+        .drop-zone .highlight {
+            color: #2563eb;
+            font-weight: 500;
+        }
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            padding: 0.75rem 1rem;
+            background: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            flex-wrap: wrap;
+        }
+        .status-bar .progress {
+            flex: 1;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            min-width: 100px;
+        }
+        .status-bar .progress .bar {
+            height: 100%;
+            background: #2563eb;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .status-bar .status-text {
+            font-size: 0.9rem;
+            color: #333;
+            min-width: 140px;
+        }
+        .status-bar .count {
+            font-size: 0.9rem;
+            color: #555;
+        }
+        .btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 0.6rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+        .btn:hover {
+            background: #1d4ed8;
+        }
+        .btn:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #1a1a1a;
+        }
+        .btn-secondary:hover {
+            background: #cbd5e1;
+        }
+        .btn-success {
+            background: #16a34a;
+        }
+        .btn-success:hover {
+            background: #15803d;
+        }
+        .controls {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 1.5rem;
+        }
+        .controls .spacer {
+            flex: 1;
+        }
+        .sort-options {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .sort-options select {
+            padding: 0.4rem 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            background: white;
+        }
+        .sort-options select:focus {
+            outline: 2px solid #2563eb;
+            outline-offset: -1px;
+        }
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+            padding: 0.25rem;
+            min-height: 100px;
+        }
+        .gallery .thumb {
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            position: relative;
+            transition: all 0.2s;
+            cursor: grab;
+            user-select: none;
+        }
+        .gallery .thumb:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            border-color: #2563eb;
+        }
+        .gallery .thumb.dragging {
+            opacity: 0.5;
+            transform: scale(0.95);
+            border-color: #2563eb;
+        }
+        .gallery .thumb.drag-over {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px #2563eb;
+            transform: scale(1.02);
+        }
+        .gallery .thumb img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            display: block;
+            pointer-events: none;
+        }
+        .gallery .thumb .label {
+            padding: 0.4rem 0.6rem;
+            font-size: 0.75rem;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gallery .thumb .label .page-num {
+            background: #2563eb;
+            color: white;
+            padding: 0.1rem 0.5rem;
+            border-radius: 12px;
+            font-size: 0.65rem;
+            font-weight: 600;
+        }
+        .gallery .thumb .label .status-badge {
+            font-size: 0.65rem;
+            color: #555;
+        }
+        .gallery .thumb .drag-handle {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            cursor: grab;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        .gallery .thumb:hover .drag-handle {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .gallery .thumb .delete-btn {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            background: rgba(220, 38, 38, 0.9);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+        .gallery .thumb:hover .delete-btn {
+            opacity: 1;
+        }
+        .gallery .thumb .delete-btn:hover {
+            background: #dc2626;
+            transform: scale(1.1);
+        }
+        .text-preview {
+            font-size: 0.7rem;
+            color: #666;
+            padding: 0.25rem 0.5rem;
+            background: #f1f5f9;
+            border-top: 1px solid #e2e8f0;
+            max-height: 40px;
+            overflow: hidden;
+            cursor: pointer;
+            line-height: 1.3;
+        }
+        .text-preview:hover {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .text-preview .match-highlight {
+            background: #fde047;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+        .search-section {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+            flex-wrap: wrap;
+            padding: 1rem;
+            background: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            margin-top: 1rem;
+        }
+        .search-section input {
+            flex: 1;
+            min-width: 200px;
+            padding: 0.6rem 1rem;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 0.95rem;
+        }
+        .search-section input:focus {
+            outline: 2px solid #2563eb;
+            outline-offset: -1px;
+        }
+        .search-section .results-count {
+            font-size: 0.85rem;
+            color: #555;
+            min-width: 80px;
+        }
+        .log-area {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.8rem;
+            padding: 1rem;
+            border-radius: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 1rem;
+            line-height: 1.5;
+        }
+        .log-area .log-entry {
+            opacity: 0.9;
+        }
+        .log-area .log-entry.error {
+            color: #f87171;
+        }
+        .log-area .log-entry.success {
+            color: #6ee7b7;
+        }
+        .log-area .log-entry.info {
+            color: #93c5fd;
+        }
+        .log-area .log-entry.warning {
+            color: #fbbf24;
+        }
+        .pdf-preview {
+            margin-top: 1.5rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            background: #fafafa;
+            display: none;
+        }
+        .pdf-preview.show {
+            display: block;
+        }
+        .pdf-preview .pdf-actions {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .drag-instructions {
+            font-size: 0.85rem;
+            color: #666;
+            padding: 0.5rem 1rem;
+            background: #eff6ff;
+            border-radius: 8px;
+            border: 1px dashed #93c5fd;
+            margin-top: 0.5rem;
+            display: none;
+        }
+        .drag-instructions.show {
+            display: block;
+        }
+        @media (max-width: 640px) {
+            body {
+                padding: 1rem;
+            }
+            .card {
+                padding: 1rem;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .controls .spacer {
+                display: none;
+            }
+            .gallery {
+                grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            }
+            .gallery .thumb img {
+                height: 120px;
+            }
+            .sort-options {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 Textbook OCR Tool</h1>
+        <p class="subtitle">Upload screenshots, sort by date, drag to reorder, extract text, and search</p>
+
+        <div class="card">
+            <!-- Drop Zone -->
+            <div class="drop-zone" id="dropZone">
+                <div class="icon">🖼️</div>
+                <p><span class="highlight">Click to upload</span> or drag &amp; drop your images</p>
+                <p style="font-size:0.85rem; margin-top:0.5rem; color:#888;">Supports: JPG, PNG, WebP, BMP • 100+ images</p>
+                <input type="file" id="fileInput" accept="image/*" multiple />
+            </div>
+
+            <!-- Status Bar -->
+            <div class="status-bar">
+                <span class="status-text" id="statusText">Ready</span>
+                <div class="progress"><div class="bar" id="progressBar"></div></div>
+                <span class="count" id="countText">0 images</span>
+            </div>
+
+            <!-- Drag Instructions -->
+            <div class="drag-instructions" id="dragInstructions">
+                ✋ Drag thumbnails to reorder pages. Click × to remove individual pages.
+            </div>
+
+            <!-- Controls -->
+            <div class="controls">
+                <div class="sort-options">
+                    <label style="font-size:0.85rem; font-weight:500;">Sort by:</label>
+                    <select id="sortOrder">
+                        <option value="date_asc">Date Created (Oldest first)</option>
+                        <option value="date_desc">Date Created (Newest first)</option>
+                        <option value="name_asc">Name (A → Z)</option>
+                        <option value="name_desc">Name (Z → A)</option>
+                    </select>
+                    <button class="btn btn-secondary" id="applySortBtn">🔄 Apply Sort</button>
+                    <button class="btn btn-secondary" id="resetSortBtn">↩️ Reset to Upload Order</button>
+                </div>
+                <span class="spacer"></span>
+                <button class="btn" id="processBtn" disabled>🔍 OCR &amp; Build PDF</button>
+                <button class="btn btn-secondary" id="clearBtn">🗑️ Clear All</button>
+                <button class="btn btn-success" id="downloadBtn" disabled>⬇️ Download PDF</button>
+            </div>
+
+            <!-- Search Section -->
+            <div class="search-section" id="searchSection" style="display:none;">
+                <span style="font-weight:500;">🔎 Search:</span>
+                <input type="text" id="searchInput" placeholder="Type to search in all pages..." />
+                <span class="results-count" id="resultsCount">0 matches</span>
+                <button class="btn btn-secondary" id="clearSearchBtn">✕ Clear</button>
+            </div>
+
+            <!-- Gallery -->
+            <div id="gallery" class="gallery"></div>
+
+            <!-- PDF Preview -->
+            <div id="pdfPreview" class="pdf-preview">
+                <div class="pdf-actions">
+                    <span style="font-weight:500;">✅ PDF ready</span>
+                    <span style="font-size:0.85rem; color:#555;" id="pdfStats">0 pages, 0 chars</span>
+                </div>
+            </div>
+
+            <!-- Log -->
+            <div class="log-area" id="logArea">
+                <div class="log-entry info">📋 Ready. Drop your textbook screenshots here.</div>
+                <div class="log-entry info">💡 Sort by date OR drag thumbnails to reorder manually.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // DOM refs
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+            const gallery = document.getElementById('gallery');
+            const statusText = document.getElementById('statusText');
+            const progressBar = document.getElementById('progressBar');
+            const countText = document.getElementById('countText');
+            const processBtn = document.getElementById('processBtn');
+            const clearBtn = document.getElementById('clearBtn');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const logArea = document.getElementById('logArea');
+            const pdfPreview = document.getElementById('pdfPreview');
+            const pdfStats = document.getElementById('pdfStats');
+            const searchInput = document.getElementById('searchInput');
+            const resultsCount = document.getElementById('resultsCount');
+            const clearSearchBtn = document.getElementById('clearSearchBtn');
+            const searchSection = document.getElementById('searchSection');
+            const sortOrder = document.getElementById('sortOrder');
+            const applySortBtn = document.getElementById('applySortBtn');
+            const resetSortBtn = document.getElementById('resetSortBtn');
+            const dragInstructions = document.getElementById('dragInstructions');
+
+            // State
+            let imageFiles = [];
+            let pdfBlob = null;
+            let isProcessing = false;
+            let searchTerm = '';
+            let dragItem = null;
+            let dragOverItem = null;
+            let uploadCounter = 0;
+
+            // Logging
+            function log(message, type = 'info') {
+                const entry = document.createElement('div');
+                entry.className = `log-entry ${type}`;
+                const timestamp = new Date().toLocaleTimeString();
+                entry.textContent = `[${timestamp}] ${message}`;
+                logArea.appendChild(entry);
+                logArea.scrollTop = logArea.scrollHeight;
+            }
+
+            // UI updates
+            function updateStatus(text, progress = null) {
+                statusText.textContent = text;
+                if (progress !== null) {
+                    progressBar.style.width = Math.min(100, progress) + '%';
+                }
+            }
+
+            function updateCount() {
+                countText.textContent = `${imageFiles.length} images`;
+                processBtn.disabled = imageFiles.length === 0 || isProcessing;
+                searchSection.style.display = imageFiles.length > 0 ? 'flex' : 'none';
+                dragInstructions.classList.toggle('show', imageFiles.length > 1);
+            }
+
+            // Reassign page numbers
+            function updatePageNumbers() {
+                imageFiles.forEach((item, i) => item.pageNum = i + 1);
+            }
+
+            // Sort function
+            function sortImages(order) {
+                if (imageFiles.length === 0) return;
+                switch (order) {
+                    case 'date_asc':
+                        imageFiles.sort((a, b) => (a.file.lastModified || 0) - (b.file.lastModified || 0));
+                        break;
+                    case 'date_desc':
+                        imageFiles.sort((a, b) => (b.file.lastModified || 0) - (a.file.lastModified || 0));
+                        break;
+                    case 'name_asc':
+                        imageFiles.sort((a, b) => a.file.name.localeCompare(b.file.name));
+                        break;
+                    case 'name_desc':
+                        imageFiles.sort((a, b) => b.file.name.localeCompare(a.file.name));
+                        break;
+                }
+                updatePageNumbers();
+                renderGallery();
+                const label = sortOrder.options[sortOrder.selectedIndex].text;
+                log(`Sorted by ${label}`, 'info');
+                pdfBlob = null;
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+            }
+
+            // Render gallery with drag handles
+            function renderGallery() {
+                gallery.innerHTML = '';
+                const term = searchTerm.toLowerCase().trim();
+
+                imageFiles.forEach((item, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'thumb';
+                    div.draggable = true;
+                    div.dataset.index = idx;
+
+                    const img = document.createElement('img');
+                    img.src = item.dataURL;
+                    img.alt = `Page ${idx+1}`;
+                    img.draggable = false;
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'delete-btn';
+                    deleteBtn.textContent = '×';
+                    deleteBtn.title = 'Remove this page';
+                    deleteBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        deletePage(idx);
+                    });
+
+                    const handle = document.createElement('div');
+                    handle.className = 'drag-handle';
+                    handle.textContent = '⠿';
+                    handle.title = 'Drag to reorder';
+
+                    const label = document.createElement('div');
+                    label.className = 'label';
+                    const pageSpan = document.createElement('span');
+                    pageSpan.className = 'page-num';
+                    pageSpan.textContent = item.pageNum ? `p${item.pageNum}` : `#${idx+1}`;
+                    const badge = document.createElement('span');
+                    badge.className = 'status-badge';
+                    badge.textContent = item.processed ? '✅ OCR' : '⏳ pending';
+
+                    const textPreview = document.createElement('div');
+                    textPreview.className = 'text-preview';
+                    if (item.text) {
+                        let displayText = item.text.substring(0, 150);
+                        if (term && displayText.toLowerCase().includes(term)) {
+                            const parts = displayText.split(new RegExp(`(${term})`, 'gi'));
+                            displayText = parts.map(part =>
+                                part.toLowerCase() === term.toLowerCase() ?
+                                `<span class="match-highlight">${part}</span>` :
+                                part
+                            ).join('');
+                            textPreview.innerHTML = displayText + (item.text.length > 150 ? '…' : '');
+                        } else {
+                            textPreview.textContent = displayText + (item.text.length > 150 ? '…' : '');
+                        }
+                    } else {
+                        textPreview.textContent = 'No text yet';
+                        textPreview.style.color = '#999';
+                    }
+
+                    label.appendChild(pageSpan);
+                    label.appendChild(badge);
+                    div.appendChild(img);
+                    div.appendChild(deleteBtn);
+                    div.appendChild(handle);
+                    div.appendChild(label);
+                    div.appendChild(textPreview);
+
+                    // Drag events
+                    div.addEventListener('dragstart', (e) => {
+                        dragItem = div;
+                        div.classList.add('dragging');
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', idx);
+                    });
+
+                    div.addEventListener('dragend', () => {
+                        div.classList.remove('dragging');
+                        document.querySelectorAll('.thumb.drag-over').forEach(el => el.classList.remove('drag-over'));
+                        dragItem = null;
+                        dragOverItem = null;
+                    });
+
+                    div.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverItem && dragOverItem !== div) {
+                            document.querySelectorAll('.thumb.drag-over').forEach(el => el.classList.remove('drag-over'));
+                        }
+                        dragOverItem = div;
+                        div.classList.add('drag-over');
+                    });
+
+                    div.addEventListener('dragleave', (e) => {
+                        if (dragOverItem === div) {
+                            div.classList.remove('drag-over');
+                            dragOverItem = null;
+                        }
+                    });
+
+                    div.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        div.classList.remove('drag-over');
+                        if (dragItem && dragItem !== div) {
+                            const fromIndex = parseInt(dragItem.dataset.index);
+                            const toIndex = parseInt(div.dataset.index);
+                            if (fromIndex !== toIndex) {
+                                const [movedItem] = imageFiles.splice(fromIndex, 1);
+                                imageFiles.splice(toIndex, 0, movedItem);
+                                updatePageNumbers();
+                                renderGallery();
+                                updateStatus('Reordered pages');
+                                log(`Moved page ${fromIndex+1} to position ${toIndex+1}`, 'info');
+                                pdfBlob = null;
+                                downloadBtn.disabled = true;
+                                pdfPreview.classList.remove('show');
+                            }
+                        }
+                        dragItem = null;
+                        dragOverItem = null;
+                        document.querySelectorAll('.thumb.drag-over').forEach(el => el.classList.remove('drag-over'));
+                    });
+
+                    gallery.appendChild(div);
+                });
+                updateCount();
+                updateSearchResults();
+            }
+
+            // Delete a single page
+            function deletePage(index) {
+                if (isProcessing) return;
+                const removed = imageFiles.splice(index, 1)[0];
+                updatePageNumbers();
+                renderGallery();
+                log(`Removed page ${index+1}: ${removed.file.name}`, 'warning');
+                pdfBlob = null;
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+                updateStatus(`Removed page`);
+            }
+
+            // Search highlighting
+            function updateSearchResults() {
+                const term = searchTerm.toLowerCase().trim();
+                let totalMatches = 0;
+                let pagesWithMatches = 0;
+
+                if (!term) {
+                    resultsCount.textContent = '0 matches';
+                    return;
+                }
+
+                imageFiles.forEach(item => {
+                    if (item.text) {
+                        const matches = (item.text.toLowerCase().match(new RegExp(term, 'g')) || []).length;
+                        if (matches > 0) {
+                            totalMatches += matches;
+                            pagesWithMatches++;
+                        }
+                    }
+                });
+
+                resultsCount.textContent = `${totalMatches} matches in ${pagesWithMatches} pages`;
+            }
+
+            // File handling
+            function handleFiles(files) {
+                const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp', 'image/gif'];
+                const allowed = Array.from(files).filter(f =>
+                    validTypes.includes(f.type) || f.name.match(/\.(jpg|jpeg|png|webp|bmp|gif)$/i)
+                );
+                if (allowed.length === 0) {
+                    log('No valid image files found.', 'error');
+                    return;
+                }
+                log(`Adding ${allowed.length} image(s)...`, 'info');
+                let loaded = 0;
+                allowed.forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        imageFiles.push({
+                            file: file,
+                            dataURL: e.target.result,
+                            pageNum: null,
+                            text: '',
+                            processed: false,
+                            _uploadIndex: uploadCounter++
+                        });
+                        loaded++;
+                        if (loaded === allowed.length) {
+                            updatePageNumbers();
+                            renderGallery();
+                            updateStatus(`Loaded ${imageFiles.length} images`);
+                            log(`Ready with ${imageFiles.length} images. Use sort or drag to reorder.`, 'success');
+                            pdfBlob = null;
+                            downloadBtn.disabled = true;
+                            pdfPreview.classList.remove('show');
+                            searchSection.style.display = 'flex';
+                            gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                    };
+                    reader.onerror = () => {
+                        log(`Failed to read ${file.name}`, 'error');
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            // Drop / upload events
+            dropZone.addEventListener('click', () => fileInput.click());
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('dragover');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                if (e.dataTransfer.files.length) {
+                    handleFiles(e.dataTransfer.files);
+                }
+            });
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files.length) {
+                    handleFiles(fileInput.files);
+                    fileInput.value = '';
+                }
+            });
+
+            // Sort button
+            applySortBtn.addEventListener('click', () => {
+                if (imageFiles.length === 0 || isProcessing) return;
+                sortImages(sortOrder.value);
+            });
+
+            // Reset to upload order
+            resetSortBtn.addEventListener('click', () => {
+                if (imageFiles.length === 0 || isProcessing) return;
+                imageFiles.sort((a, b) => a._uploadIndex - b._uploadIndex);
+                updatePageNumbers();
+                renderGallery();
+                log('Reset to upload order', 'info');
+                pdfBlob = null;
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+            });
+
+            // Clear
+            clearBtn.addEventListener('click', () => {
+                if (isProcessing) return;
+                imageFiles = [];
+                pdfBlob = null;
+                uploadCounter = 0;
+                gallery.innerHTML = '';
+                updateStatus('Ready');
+                progressBar.style.width = '0%';
+                updateCount();
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+                searchSection.style.display = 'none';
+                searchInput.value = '';
+                resultsCount.textContent = '0 matches';
+                dragInstructions.classList.remove('show');
+                logArea.innerHTML = '';
+                log('Cleared all images.', 'info');
+            });
+
+            // Search
+            searchInput.addEventListener('input', () => {
+                searchTerm = searchInput.value;
+                renderGallery();
+            });
+
+            clearSearchBtn.addEventListener('click', () => {
+                searchInput.value = '';
+                searchTerm = '';
+                renderGallery();
+            });
+
+            // OCR + PDF - FIXED: Text placed OUTSIDE the image area
+            async function processImages() {
+                if (isProcessing) return;
+                if (imageFiles.length === 0) {
+                    log('No images to process.', 'error');
+                    return;
+                }
+
+                isProcessing = true;
+                processBtn.disabled = true;
+                downloadBtn.disabled = true;
+                pdfPreview.classList.remove('show');
+                pdfBlob = null;
+                log('🚀 Starting OCR...', 'info');
+
+                imageFiles.forEach(item => { item.processed = false;
+                    item.text = ''; });
+
+                const total = imageFiles.length;
+                let completed = 0;
+
+                const batchSize = 3;
+                for (let i = 0; i < total; i += batchSize) {
+                    const batch = imageFiles.slice(i, i + batchSize);
+                    const promises = batch.map(async (item) => {
+                        try {
+                            log(`OCR page ${item.pageNum} (${item.file.name})...`, 'info');
+                            const result = await Tesseract.recognize(item.dataURL, 'eng', {
+                                logger: (m) => { /* optional progress */ }
+                            });
+                            item.text = result.data.text;
+                            item.processed = true;
+                            log(`✅ Page ${item.pageNum} done (${item.text.length} chars)`, 'success');
+                        } catch (err) {
+                            log(`❌ OCR failed for page ${item.pageNum}: ${err.message}`, 'error');
+                            item.text = '';
+                            item.processed = true;
+                        }
+                        completed++;
+                        const pct = Math.round((completed / total) * 100);
+                        updateStatus(`OCR ${completed}/${total}`, pct);
+                        renderGallery();
+                    });
+                    await Promise.all(promises);
+                }
+
+                // Build PDF - FIXED: Text placed OUTSIDE the image area
+                log('📦 Building clean searchable PDF (invisible text layer)...', 'info');
+                updateStatus('Generating PDF...', 100);
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const pageWidth = 210;
+                    const pageHeight = 297;
+                    const margin = 10;
+                    const maxWidth = pageWidth - 2 * margin;
+                    const maxHeight = pageHeight - 2 * margin;
+
+                    let totalChars = 0;
+
+                    for (let i = 0; i < imageFiles.length; i++) {
+                        const item = imageFiles[i];
+                        if (i > 0) pdf.addPage();
+
+                        const img = new Image();
+                        img.src = item.dataURL;
+                        await new Promise((resolve, reject) => {
+                            img.onload = resolve;
+                            img.onerror = reject;
+                        });
+
+                        const imgAspect = img.width / img.height;
+                        let imgWidth = maxWidth;
+                        let imgHeight = imgWidth / imgAspect;
+                        if (imgHeight > maxHeight) {
+                            imgHeight = maxHeight;
+                            imgWidth = imgHeight * imgAspect;
+                        }
+                        const x = (pageWidth - imgWidth) / 2;
+                        const y = (pageHeight - imgHeight) / 2;
+
+                        // Add the image
+                        pdf.addImage(item.dataURL, 'JPEG', x, y, imgWidth, imgHeight);
+
+                        // Add INVISIBLE searchable text layer
+                        // IMPORTANT: Place it at the VERY BOTTOM of the page (outside the image area)
+                        // so it doesn't overlap any visible content
+                        if (item.text && item.text.trim().length > 0) {
+                            const text = item.text.trim();
+                            totalChars += text.length;
+
+                            // Set text to white so it's invisible
+                            pdf.setTextColor(255, 255, 255);
+                            pdf.setFontSize(1); // Tiny font so it takes less space
+                            pdf.setFont('helvetica', 'normal');
+
+                            // Split text to fit within page width
+                            const lines = pdf.splitTextToSize(text, maxWidth);
+
+                            // Position at the VERY BOTTOM of the page (below the image)
+                            // y = pageHeight - margin - 2 (just above the bottom margin)
+                            const textX = margin;
+                            const textY = pageHeight - margin - 1;
+
+                            // Add the invisible text at the bottom
+                            pdf.text(lines, textX, textY, {
+                                align: 'left',
+                                lineHeightFactor: 1.0,
+                            });
+                        }
+                    }
+
+                    pdfBlob = pdf.output('blob');
+                    log(`✅ Clean PDF generated! ${imageFiles.length} pages, ${totalChars} characters.`, 'success');
+                    log('💡 Text is invisible and placed at the bottom of each page.', 'info');
+                    pdfStats.textContent = `${imageFiles.length} pages, ${totalChars} chars`;
+                    pdfPreview.classList.add('show');
+                    downloadBtn.disabled = false;
+                    updateStatus('Done! Clean PDF ready.', 100);
+                } catch (err) {
+                    log(`❌ PDF generation failed: ${err.message}`, 'error');
+                    updateStatus('Error generating PDF', 0);
+                }
+
+                isProcessing = false;
+                processBtn.disabled = false;
+                renderGallery();
+            }
+
+            processBtn.addEventListener('click', processImages);
+
+            // Download
+            downloadBtn.addEventListener('click', () => {
+                if (pdfBlob) {
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(pdfBlob);
+                    link.download = 'searchable-textbook.pdf';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    log('📥 PDF downloaded.', 'success');
+                }
+            });
+
+            // Init
+            updateStatus('Ready');
+            updateCount();
+            log('💡 Two ways to reorder:', 'info');
+            log('   1. Use "Sort by" dropdown + "Apply Sort" button', 'info');
+            log('   2. Drag thumbnails manually', 'info');
+            log('📌 PDF has INVISIBLE text at the BOTTOM of each page (no overlap!)', 'info');
+
+            // Paste from clipboard
+            document.addEventListener('paste', (e) => {
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                const imageItems = Array.from(items).filter(item => item.type.startsWith('image/'));
+                if (imageItems.length) {
+                    const files = imageItems.map(item => item.getAsFile());
+                    handleFiles(files);
+                    log(`📋 Pasted ${files.length} image(s) from clipboard.`, 'info');
+                }
+            });
+
+        })();
+    </script>
+</body>
+</html>
